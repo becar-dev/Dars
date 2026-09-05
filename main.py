@@ -12,13 +12,12 @@ from aiogram.enums import ParseMode
 from app.config import load_settings
 from app.db.database import Database
 from app.handlers.bot import router as bot_router
-from app.utils.daily_reporter import run_daily_report_loop
 from app.utils.middlewares import DatabaseMiddleware
 
 
 async def run_bot() -> None:
     settings = load_settings()
-    db = Database(settings.database_url)
+    db = Database(settings.database_path)
     await db.connect()
     await db.initialize()
 
@@ -28,22 +27,18 @@ async def run_bot() -> None:
     )
     dp = Dispatcher()
 
-    mw = DatabaseMiddleware(db=db, admin_ids=settings.admin_ids)
+    mw = DatabaseMiddleware(db=db)
     dp.message.middleware(mw)
     dp.callback_query.middleware(mw)
 
     dp.include_router(bot_router)
 
-    daily_task = asyncio.create_task(
-        run_daily_report_loop(bot=bot, db=db, admin_ids=settings.admin_ids)
-    )
-
-    logging.info("Bot ishga tushdi")
+    logging.info("Bot started")
     try:
         await dp.start_polling(bot)
     finally:
-        daily_task.cancel()
         await db.close()
+        await bot.session.close()
 
 
 if __name__ == "__main__":
